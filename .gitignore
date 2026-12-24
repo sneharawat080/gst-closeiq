@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.local
+install.log
+
+*.zip
+*.log
+PROMPTS.md
+INTERVIEW.md
+AI-MISTAKES.md
+TEST-RESULTS.md
+qa/local-handoff.md
+qa/*.png
+qa/initial-browser.mjs
+qa/probe.mjs
+qa/tour.mjs
+.pages-worktree/

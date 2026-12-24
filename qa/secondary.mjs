@@ -1,0 +1,50 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+const b=await chromium.launch({channel:'msedge'}),p=await b.newPage(),errors=[]
+p.on('pageerror',e=>errors.push(e.message))
+p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+p.setDefaultTimeout(12000)
+async function file(label){
+ const [d]=await Promise.all([p.waitForEvent('download'),click(label)])
+ const data=await readFile(await d.path(),'utf8')
+ assert.ok(data.length>30)
+ console.log(d.suggestedFilename(),data.length)
+ return data
+}
+const click=s=>p.getByText(s,{exact:true}).first().click(),nav=s=>p.getByTitle(s,{exact:true}).click()
+try{
+ await p.goto('http://localhost:5173/')
+ await click('Next')
+ await p.getByText('Page 2 of 2').waitFor()
+ await p.getByLabel('Sort by').selectOption('State')
+ await p.getByPlaceholder('Search records').fill('Punjab')
+ assert.match(await file('Export'),/Punjab/)
+ await nav('Pre-Filing Health Check')
+ await click('Run Health Check')
+ await p.getByRole('status').waitFor()
+ await click('Investigate Karnataka')
+ await click('Generate supplier email draft')
+ assert.match(await p.locator('dialog textarea').first().inputValue(),/2,40,000/)
+ await p.keyboard.press('Escape')
+ await nav('AI Assistant')
+ assert.match(await file('Download management summary'),/Karnataka/)
+ await nav('Audit Trail')
+ assert.match(await file('Export'),/Validation/)
+ await nav('Reports')
+ await click('Audit evidence package')
+ const events=JSON.parse(await file('Download JSON'))
+ assert.equal(events.filter(e=>e.action==='Validation').length,12)
+ await p.emulateMedia({media:'print'})
+ assert.equal(await p.locator('aside').isVisible(),false)
+ await p.emulateMedia({media:'screen'})
+ await nav('Close Guard')
+ await p.locator('.summary').waitFor()
+ await p.getByLabel('Simulate Data Refresh').selectOption('Zero net change')
+ await p.setViewportSize({width:390,height:844})
+ await p.waitForTimeout(3500)
+ assert.equal(await p.locator('.comparison').evaluate(el=>el.scrollWidth===el.clientWidth),true)
+ await p.screenshot({path:'qa/mobile-comparison.png',fullPage:true})
+ console.log('Supplementary checks passed',errors)
+ assert.deepEqual(errors,[])
+}finally{await b.close()}
