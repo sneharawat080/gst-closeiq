@@ -35,13 +35,17 @@ export type Reg = {
   files?: { name: string; url: string }[];
   proof: string[];
   epoch: number;
+  approvedFingerprint?: string;
+  verificationPending?: boolean;
+  history?: { version: number; values: number[] }[];
 };
 export const diff = (r: Reg) => r.values.map((n, i) => n - r.base[i]);
 export const net = ([a, b]: number[]) => a - b;
+export const fingerprint = (values: number[]) => JSON.stringify(values.map(Number));
 export const status = (r: Reg) =>
-  r.issue || r.queue === returned || r.queue === re || r.queue === "Changed"
+  r.verificationPending || r.issue || r.queue === returned || r.queue === re || r.queue === "Changed"
     ? blocked
-    : r.v === r.approved && !r.queue
+    : r.v === r.approved && !r.queue && (r.approvedFingerprint ?? fingerprint(r.base)) === fingerprint(r.values)
       ? ready
       : pending;
 export const impact = (r: Reg) => (r.issue ? exposure : net(diff(r)));
@@ -226,16 +230,17 @@ export function mutate(
   if (!reason) throw Error("Enter a reason or comment");
   if (scenarios.includes(a)) {
     if (i !== 0) throw Error("Only Maharashtra supports refresh simulations");
-    r.values = [
-      a === scenarios[2] ? r.base[0] : 86000000,
-      a === scenarios[1] ? 1800000 : 0,
-    ];
-    const changed = diff(r).some(Boolean);
-    r.approved = 1;
-    r.v = changed ? 2 : 1;
-    r.queue = changed ? "Changed" : "";
-    r.files = [];
-    r.proof = ["MH workbook V1", "2B-MH / " + a + " #" + (n + 1)];
+    r.verificationPending = false;
+    if (a !== scenarios[2]) {
+      const next = [86000000, a === scenarios[1] ? 1800000 : 0];
+      if (fingerprint(next) !== fingerprint(r.values)) {
+        (r.history ??= []).push({ version: r.v, values: [...r.values] });
+        r.values = next;
+        r.v++;
+        r.queue = "Changed";
+        r.proof.push("2B-MH / " + a + " #" + (n + 1));
+      }
+    }
   } else
     switch (a) {
       case "Approved":
@@ -245,6 +250,7 @@ export function mutate(
           throw Error("Requires a submitted, issue-free version and Checker");
         if (a === "Approved") {
           r.approved = r.v;
+          r.approvedFingerprint = fingerprint(r.values);
           r.queue = "";
         } else r.queue = returned;
         break;
@@ -280,6 +286,9 @@ export function mutate(
       case "Evidence added":
         r.proof.push(reason);
         if (file) (r.files ??= []).push({ name: reason, url: file });
+        break;
+      case "Failed synchronization":
+        r.verificationPending = true;
         break;
       case "Simulate Filing":
         if (status(r) !== ready || r.v !== r.approved)
