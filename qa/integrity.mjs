@@ -60,10 +60,10 @@ try {
   assert.equal(m.v, 3);
   assert.deepEqual(m.values, [86000000, 1800000]);
   await blocked();
-  await click("Switch to Maker");
+  await click("Continue as Ananya · Tax Analyst");
   await click("Request reapproval");
   await click("Review request");
-  await click("Switch to Checker");
+  await click("Continue as Priya · Tax Manager");
   await click("Approve latest version");
   const second = await context.newPage();
   await second.goto(url + "#/close-guard");
@@ -82,10 +82,10 @@ try {
   console.log(
     "TC02–05 metadata, zero-net V3 and stale cross-tab review blocked",
   );
-  await click("Switch to Maker");
+  await click("Continue as Ananya · Tax Analyst");
   await click("Request reapproval");
   await click("Review request");
-  await click("Switch to Checker");
+  await click("Continue as Priya · Tax Manager");
   await click("Approve latest version");
   await p.getByLabel("Reason").fill("Rechecked V4 and reversal");
   await click("Confirm approval of V4");
@@ -102,7 +102,7 @@ try {
   await refresh("Metadata only");
   await blocked();
   await refresh("Retry ERP sync");
-  await click("Test payload mismatch");
+  await click("Test filing with incorrect data");
   assert.equal((await head()).filed, undefined);
   await click("Simulate Filing");
   assert.deepEqual((await head()).filed, (await head()).decision);

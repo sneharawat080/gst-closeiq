@@ -160,3 +160,22 @@ it("legacy versions cannot silently approve ambiguous financial snapshots", () =
   expect(status(upgrade(legacy).rows[0])).toBe(blocked);
   expect(legacy.events).toEqual(a.events);
 });
+import { waitMinutes, duration, reviewInsights } from "./domain";
+it("uses simulated timestamps and separates supplier exposure from changed fields", () => {
+  const now = db.events.at(-1)!.time;
+  const summary = reviewInsights(db.rows, now);
+  expect(summary.oldest.state).toBe("Gujarat");
+  expect(duration(waitMinutes(summary.oldest.submitted, now))).toBe("20h 47m");
+  expect(summary.supplier).toBe(24000000);
+  expect(summary.change).toBe(1800000);
+  const offset = mutate(db, 0, 0, "Zero net change", "test", 1);
+  expect(reviewInsights(offset.rows, now)).toMatchObject({
+    change: 0,
+    fields: 2,
+  });
+  expect(reviewInsights([db.rows[2]], now)).toMatchObject({
+    supplier: 0,
+    fields: 0,
+    oldest: undefined,
+  });
+});

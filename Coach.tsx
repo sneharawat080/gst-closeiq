@@ -23,7 +23,7 @@ export const steps = [
     "refresh",
     "Why was approval paused?",
     "Priya approved ₹8,42,000 in tax credit. A refresh added ₹18,000. Let’s see what happens when a matching deduction cancels that increase.",
-    "Open Simulate Data Refresh and choose Zero net change.",
+    "Open Simulate Data Refresh and choose Different amounts, same total.",
   ],
   [
     "explain",
@@ -53,7 +53,7 @@ export const steps = [
     "switch",
     "Now see the manager’s side",
     "Ananya prepared the request, so she can’t approve it herself. Switch to Priya, the person who checks her work.",
-    "Click Switch to Checker.",
+    "Click Continue as Priya · Tax Manager.",
   ],
   [
     "approve",

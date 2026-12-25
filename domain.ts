@@ -119,6 +119,37 @@ export const diff = (r: Reg) =>
 export const signed = (n: number) =>
   (n < 0 ? "−" : n > 0 ? "+" : "") + money(Math.abs(n));
 export const net = ([a, b]: number[]) => a - b;
+export function waitMinutes(submitted: string, now: string) {
+  const minutes = (stamp: string) => {
+    const [day, , year, time] = stamp.split(" ");
+    const [hour, minute] = time.split(":").map(Number);
+    return Date.UTC(Number(year), 11, Number(day), hour, minute) / 60000;
+  };
+  return Math.max(0, minutes(now) - minutes(submitted));
+}
+export function duration(minutes: number) {
+  if (minutes === 0) return "Just submitted";
+  return [
+    minutes >= 60 ? Math.floor(minutes / 60) + "h" : "",
+    minutes % 60 ? (minutes % 60) + "m" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+export function reviewInsights(rows: Reg[], now: string) {
+  const changed = rows.filter((x) => x.approved && x.v !== x.approved);
+  const queue = rows
+    .filter((x) => x.queue === pending || x.queue === re)
+    .sort(
+      (a, b) => waitMinutes(b.submitted, now) - waitMinutes(a.submitted, now),
+    );
+  return {
+    supplier: rows.filter((x) => x.issue).length * exposure,
+    change: changed.reduce((sum, x) => sum + net(diff(x)), 0),
+    fields: changed.reduce((sum, x) => sum + diff(x).filter(Boolean).length, 0),
+    oldest: queue[0],
+  };
+}
 export const status = (r: Reg) =>
   !verified(r) ||
   r.failed ||

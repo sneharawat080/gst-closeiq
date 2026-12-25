@@ -33,10 +33,10 @@ try {
   await shot("guard");
   await p.getByLabel("Simulate Data Refresh").selectOption("Zero net change");
   await wait("Net ₹8,42,000 · Δ ₹0");
-  await click("Switch to Maker");
+  await click("Continue as Ananya · Tax Analyst");
   await click("Request reapproval");
   await click("Review request");
-  await click("Switch to Checker");
+  await click("Continue as Priya · Tax Manager");
   await shot("approvals");
   await click("Approve latest version");
   await click("Confirm approval of V3");
@@ -54,7 +54,7 @@ try {
   await click("Re-run validation");
   await wait("Validation passed. Enter a resolution reason below.");
   await p.getByLabel("Reason").fill("Matched");
-  await click("Switch to Maker");
+  await click("Continue as Ananya · Tax Analyst");
   await click("Submit for approval");
   await p.locator("dialog").waitFor({ state: "hidden" });
   console.log("Karnataka passed");

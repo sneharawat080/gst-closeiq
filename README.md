@@ -29,7 +29,7 @@ All records are synthetic. Use fictional evidence only. No return is sent to GST
 
 ## Approval integrity checks
 
-Refresh Maharashtra in Close Guard to move from V2 to V3 with **Zero net change**. Request review and select **Financial refresh** again. V4 replaces the pending request without reviving a past approval. Metadata-only updates retain the active snapshot. Failed ERP refresh blocks filing until successful sync. Once a return is approved, **Test payload mismatch** demonstrates rejection even if the net amount is identical.
+Refresh Maharashtra in Close Guard to move from V2 to V3 with **Different amounts, same total**. Request review and select **Financial refresh** again. V4 replaces the pending request without reviving a past approval. Metadata-only updates retain the active snapshot. Failed ERP refresh blocks filing until successful sync. Once a return is approved, **Test filing with incorrect data** demonstrates rejection even if the net amount is identical.
 
 For an independent baseline, use Profile → Reset Demo and select the approved V1 option. This explicitly replaces the local demo session. The guided tour is isolated and leaves saved records unchanged.
 

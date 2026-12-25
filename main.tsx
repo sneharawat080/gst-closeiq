@@ -43,6 +43,9 @@ import {
 } from "lucide-react";
 import {
   seed,
+  reviewInsights,
+  waitMinutes,
+  duration,
   mutate,
   status,
   counts,
@@ -569,7 +572,19 @@ function App() {
     >
       <option value="">{label}</option>
       {items.map((s) => (
-        <option key={s}>{s}</option>
+        <option key={s} value={s}>
+          {label === "Simulate Data Refresh"
+            ? (
+                {
+                  "Financial refresh": "Change the tax credit",
+                  "Zero net change": "Different amounts, same total",
+                  "Metadata only": "Update timestamp only",
+                  "Failed ERP refresh": "Simulate a failed data refresh",
+                  "Retry ERP sync": "Retry data refresh",
+                } as Record<string, string>
+              )[s] || s
+            : s}
+        </option>
       ))}
     </select>
   );
@@ -628,7 +643,7 @@ function App() {
         tell("Demo role · " + users[id]);
       }}
     >
-      Switch to {id ? "Checker" : "Maker"}
+      Continue as {id ? "Priya · Tax Manager" : "Ananya · Tax Analyst"}
     </button>
   );
   const approval = (x: Reg) =>
@@ -839,6 +854,8 @@ function App() {
       </div>
     </article>
   );
+  const now = history[0].time;
+  const insights = reviewInsights(all, now);
   const overview = (
     <>
       <div className="kpis">
@@ -865,6 +882,44 @@ function App() {
           );
         })}
       </div>
+      <section className="insights" aria-label="Financial review">
+        <div>
+          <span>Supplier credit under review</span>
+          <b>{money(insights.supplier)}</b>
+          <p>
+            {insights.supplier
+              ? ka.fixed
+                ? "Awaiting resolution"
+                : "4 missing invoices · Karnataka"
+              : "No open supplier differences"}
+          </p>
+        </div>
+        <div>
+          <span>Net change since approval</span>
+          <b>{signed(insights.change)}</b>
+          <p>
+            {insights.fields
+              ? insights.fields +
+                " changed " +
+                (insights.fields === 1 ? "field" : "fields") +
+                " awaiting review"
+              : "No changes awaiting review"}
+          </p>
+        </div>
+        <div title={"Simulated time · " + now}>
+          <span>Longest approval wait</span>
+          <b>
+            {insights.oldest
+              ? duration(waitMinutes(insights.oldest.submitted, now))
+              : "—"}
+          </b>
+          <p>
+            {insights.oldest
+              ? insights.oldest.state + " · as of " + now.slice(-5)
+              : "No pending reviews"}
+          </p>
+        </div>
+      </section>
       <article className="brief">
         <span className="magic">
           <Sparkles />
@@ -992,10 +1047,7 @@ function App() {
       <div className="charts">
         <article>
           <h2>Priority actions</h2>
-          <p>
-            Discrepancies under review ·{" "}
-            {money(issues.reduce((s, x) => s + impact(x), 0))} net
-          </p>
+          <p>{active.length} registrations need attention</p>
           {active.map((x) => (
             <button className="wide" key={x.id} onClick={() => investigate(x)}>
               {x.state}
@@ -1013,6 +1065,71 @@ function App() {
   );
   const d = diff(mh);
   const focus = all[0];
+  const trail = (x: Reg) => {
+    const stages = x.versions.flatMap((v) => {
+      const approval = events.find(
+        (e) =>
+          e.state === x.state &&
+          e.action === "Approved" &&
+          (e.snapshotId
+            ? e.snapshotId === v.id
+            : e.version === "V" + v.version && v.version === 1),
+      );
+      return [
+        {
+          title:
+            "V" +
+            v.version +
+            " · " +
+            (approval ? "Approved" : v.version === 1 ? "Prepared" : "Changed"),
+          detail: money(net(v.values)) + " net",
+          when: approval?.time || v.time,
+          ok: !!approval,
+        },
+      ];
+    });
+    const last = x.failed
+      ? "Refresh failed"
+      : x.issue
+        ? "Missing invoices"
+        : x.queue === returned
+          ? "Needs clarification"
+          : x.request
+            ? "Sent to Priya"
+            : status(x) === ready
+              ? "Ready for filing"
+              : "Review required";
+    return (
+      <section className="progression">
+        <h2>Approval timeline</h2>
+        <ol>
+          {[
+            ...stages,
+            {
+              title: last,
+              detail:
+                status(x) === ready
+                  ? "Latest version approved"
+                  : x.request
+                    ? "Awaiting decision"
+                    : "Filing blocked",
+              when: x.updated,
+              ok: status(x) === ready,
+            },
+          ].map((s, i) => (
+            <li key={i} className={s.ok ? "complete" : ""}>
+              {s.ok ? <CheckCircle2 /> : <Clock3 />}
+              <div>
+                <b>{s.title}</b>
+                <span>{s.detail}</span>
+                <p>{s.when.replace(" 2026", "")}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  };
   const guard =
     focus !== mh ? (
       <article>
@@ -1050,6 +1167,7 @@ function App() {
           Refresh simulations are available for Maharashtra. Select it in the
           registration menu to try one.
         </p>
+        {trail(focus)}
         <h2>Version history</h2>
         {log(history.filter((e) => e.state === focus.state))}
       </article>
@@ -1078,10 +1196,11 @@ function App() {
             GSTR-3B · {period} · Refreshes apply to the latest stored version.
             Comparing against approved V{comparison(mh).version}.
           </p>
+          {trail(mh)}
           {mh.failed && (
             <div className="alert">
-              ERP refresh failed. Filing is unverified. Select Retry ERP sync to
-              recheck the source.
+              Data refresh failed. Filing is blocked. Select Retry data refresh
+              to recheck the source.
             </div>
           )}
           {mh.v !== mh.approved && (
@@ -1202,13 +1321,13 @@ function App() {
               <button
                 onClick={() => commit(0, "Test payload mismatch", "Test only")}
               >
-                Test payload mismatch
+                Test filing with incorrect data
               </button>
             )}
           </div>
         </article>
         <article>
-          <h2>Financial snapshots</h2>
+          <h2>Saved financial versions</h2>
           {table(
             mh.versions
               .slice()
@@ -1219,7 +1338,7 @@ function App() {
                 ITC: money(v.values[0]),
                 Reversal: money(v.values[1]),
                 Net: money(net(v.values)),
-                Fingerprint: (
+                "Verification ID": (
                   <span title={v.fingerprint}>
                     {v.fingerprint.slice(0, 14)}…
                   </span>
@@ -1398,8 +1517,11 @@ function App() {
               · {x.submitted} · Reviewer Priya Mehta{" "}
               {waiting.includes(x) &&
                 " · " +
-                  (x.submitted.startsWith("15") ? "21h" : "<1h") +
-                  " waiting"}
+                  (waitMinutes(x.submitted, now)
+                    ? duration(waitMinutes(x.submitted, now)) + " waiting"
+                    : "Just submitted") +
+                  " · as of " +
+                  now.slice(-5)}
             </p>
             <p>{explain(x)}</p>
             <div className="review-note">
@@ -1837,7 +1959,7 @@ function App() {
         </h2>
         <p>{explain(r)}</p>
         <p>
-          Request · {r.request?.id.slice(0, 20)}… · Fingerprint{" "}
+          Request · {r.request?.id.slice(0, 20)}… · Verification ID{" "}
           {r.request?.fingerprint.slice(0, 14)}…
         </p>
         <p>
@@ -1920,22 +2042,14 @@ function App() {
           >
             <Menu />
           </button>
-          <label title="Aster Manufacturing Pvt. Ltd." className="company">
+          <div title="Aster Manufacturing Pvt. Ltd." className="company">
             <Building2 />
             <span className="shortName">Aster Mfg.</span>
-            <select aria-label="Company">
-              <option>Aster Manufacturing Pvt. Ltd.</option>
-            </select>
-          </label>
-          <label>
-            <CalendarDays />
-            <select aria-label="Financial year">
-              <option>FY 2026-27</option>
-            </select>
-          </label>
-          <select aria-label="Period">
-            <option>{period}</option>
-          </select>
+            <span className="longName">Aster Manufacturing Pvt. Ltd.</span>
+          </div>
+          <div className="periodText">
+            <CalendarDays /> FY 2026–27 <span>·</span> {period}
+          </div>
           {dropdown(
             "All GSTINs",
             scope,
