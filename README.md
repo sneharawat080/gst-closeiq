@@ -26,3 +26,11 @@ Run `npm test` for domain checks and `npm run build` to type-check and generate 
 The React and TypeScript client uses Zustand, localStorage, Recharts and hash routing. GitHub Pages serves the production files from the gh-pages branch.
 
 All records are synthetic. Use fictional evidence only. No return is sent to GSTN. Browser roles demonstrate a workflow and do not provide production security.
+
+## Approval integrity checks
+
+Refresh Maharashtra in Close Guard to move from V2 to V3 with **Zero net change**. Request review and select **Financial refresh** again. V4 replaces the pending request without reviving a past approval. Metadata-only updates retain the active snapshot. Failed ERP refresh blocks filing until successful sync. Once a return is approved, **Test payload mismatch** demonstrates rejection even if the net amount is identical.
+
+For an independent baseline, use Profile → Reset Demo and select the approved V1 option. This explicitly replaces the local demo session. The guided tour is isolated and leaves saved records unchanged.
+
+Run `node qa/integrity.mjs` against the local preview to exercise cross-tab review, sync failure, payload verification, registration context and persistence in a fresh browser context.

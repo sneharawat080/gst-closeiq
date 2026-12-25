@@ -40,13 +40,11 @@ try {
   await nav("Pre-Filing Health Check");
   await shot("health");
   await click("Investigate Karnataka");
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("demo"),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "test.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("demo"),
+  });
   await p.locator("dialog a").waitFor();
   await p.keyboard.press("Escape");
   await nav("Overview");
@@ -55,12 +53,12 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await p.locator(".hamb").click();
   await nav("Close Guard");
-  await p.getByLabel("Simulate Data Refresh").selectOption("Metadata only");
+  await p.getByText("Delhi · DL-07-DEMO", { exact: false }).first().waitFor();
   await p.getByText("Simulate Filing", { exact: true }).click();
   await p.getByRole("status").waitFor();
   await shot("mobile-guard");
   console.log(
-    "Filters, assistant, evidence, mobile menu and metadata filing passed",
+    "Filters, assistant, evidence, mobile menu and scoped Delhi filing passed",
     errors,
   );
   assert.deepEqual(errors, []);

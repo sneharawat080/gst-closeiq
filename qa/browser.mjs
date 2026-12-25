@@ -39,10 +39,10 @@ try {
   await click("Switch to Checker");
   await shot("approvals");
   await click("Approve latest version");
-  await click("Confirm approval of V2");
+  await click("Confirm approval of V3");
   await wait("Enter a reason or comment");
   await p.getByLabel("Reason").fill("Both offsets checked");
-  await click("Confirm approval of V2");
+  await click("Confirm approval of V3");
   await nav("Overview");
   await wait("66.7%");
   await p.reload();

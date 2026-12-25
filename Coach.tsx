@@ -34,13 +34,13 @@ export const steps = [
   [
     "return",
     "The approval belongs to version 1",
-    "Close Guard checks each amount. Version 2 needs a new review even though the total is the same. The assistant can explain the change but cannot approve it.",
+    "Close Guard checks each amount. Version 3 needs a new review even though the total is the same. The assistant can explain the change but cannot approve it.",
     "Click Back to Maharashtra.",
   ],
   [
     "submit",
     "Send the new version for review",
-    "You’re Ananya, the analyst. You’ve checked both entries. Send version 2 to Priya, the manager who can approve it.",
+    "You’re Ananya, the analyst. You’ve checked both entries. Send version 3 to Priya, the manager who can approve it.",
     "Click Request reapproval.",
   ],
   [
@@ -58,14 +58,14 @@ export const steps = [
   [
     "approve",
     "Review as Priya",
-    "You’re looking at Maharashtra’s version 2. The two changes cancel out. Open the confirmation to record why you accept them.",
+    "You’re looking at Maharashtra’s version 3. The two changes cancel out. Open the confirmation to record why you accept them.",
     "Click Approve latest version.",
   ],
   [
     "confirm",
     "Record your decision",
     "Read the example reason and edit it if you like. Confirming will clear Maharashtra in this practice session only.",
-    "Click Confirm approval of V2.",
+    "Click Confirm approval of V3.",
   ],
   [
     "ready",
@@ -102,8 +102,15 @@ export default function Coach({
         h = el.offsetHeight;
       const middle = rect.left + rect.width / 2;
       const x = Math.max(10, Math.min(innerWidth - w - 10, middle - w / 2));
-      const top = key==="confirm" ? (document.querySelector("[data-edit]")?.getBoundingClientRect().top??rect.top) : rect.top;
-      const below = innerHeight - rect.bottom > top || (["return","compare","blocked","ready"].includes(key)&&innerHeight-rect.bottom>h+40);
+      const top =
+        key === "confirm"
+          ? (document.querySelector("[data-edit]")?.getBoundingClientRect()
+              .top ?? rect.top)
+          : rect.top;
+      const below =
+        innerHeight - rect.bottom > top ||
+        (["return", "compare", "blocked", "ready"].includes(key) &&
+          innerHeight - rect.bottom > h + 40);
       const space = below ? innerHeight - rect.bottom : top;
       el.style.maxHeight = Math.max(130, space - 37) + "px";
       const y = below

@@ -55,6 +55,11 @@ import {
   roles,
   period,
   scenarios,
+  current,
+  comparison,
+  signed,
+  upgrade,
+  verified,
   explain,
   answer,
   money,
@@ -71,7 +76,7 @@ import "./style.css";
 import { site, ledger, months } from "./examples";
 const key = "gst-closeiq";
 function read(): DB {
-  return JSON.parse(localStorage.getItem(key) || "null") || seed();
+  return upgrade(JSON.parse(localStorage.getItem(key) || "null") || seed());
 }
 const initial = read();
 localStorage.setItem(key, JSON.stringify(initial));
@@ -244,7 +249,10 @@ const tourPages = [0, 0, 0, 2, 2, 2, 2, 2, 3, 3, 3, 0];
 function App() {
   const { db, u, tour } = useData(),
     navigate = useNavigate(),
-    path = useLocation().pathname;
+    { pathname: path, search: queryString } = useLocation();
+  const selectedId = new URLSearchParams(queryString).get("gstin");
+  const scope =
+    tour >= 0 ? "" : db.rows.find((x) => x.id === selectedId)?.state || "";
   const page =
     tourPages[tour] ??
     Math.max(
@@ -259,12 +267,12 @@ function App() {
     [note, write] = S(""),
     [error, fail] = S(""),
     [toast, tell] = S(""),
-    [scope, choose] = S(""),
     [filter, setFilter] = S(0),
     [term, search] = S(""),
     [pg, paginate] = S(0),
     [sort, order] = S(""),
     [only, toggle] = S(false),
+    [baseline, setBaseline] = S(false),
     [tab, switchTab] = S(0),
     [busy, run] = S(""),
     [draft, generate] = S(""),
@@ -296,7 +304,8 @@ function App() {
     }
   }, [toast]);
   function open(p = -1, i = idx) {
-    if(p===16) tell("");
+    if (p === 16) tell("");
+    if (p === 9) setBaseline(false);
     select(i);
     setStamp(db.session + "-" + rows[i].epoch);
     show(p);
@@ -306,11 +315,17 @@ function App() {
     menu(false);
     if (p === 11) mark(events.length);
   }
-  function go(p: number) {
+  function go(p: number, selected = scope) {
     open();
-    if (p === 2) choose("");
+
     if (p === 3) switchTab(0);
-    navigate("/" + nav[p].toLowerCase().replaceAll(" ", "-"));
+    navigate(
+      "/" +
+        nav[p].toLowerCase().replaceAll(" ", "-") +
+        (selected
+          ? "?gstin=" + rows.find((x) => x.state === selected)?.id
+          : ""),
+    );
     search("");
     paginate(0);
     setFilter(0);
@@ -336,7 +351,18 @@ function App() {
               (data, x) => mutate(data, rows.indexOf(x), u, a, n, x.epoch),
               latest,
             )
-          : mutate(latest, i, u, a, n, rows[i].epoch, file);
+          : mutate(
+              latest,
+              i,
+              u,
+              a,
+              n,
+              rows[i].epoch,
+              file,
+              a === "Simulate Filing"
+                ? { ...current(rows[i]), values: rows[i].values }
+                : undefined,
+            );
       if (tour < 0) localStorage.setItem(key, JSON.stringify(next));
       useData.setState({ db: next });
       fail("");
@@ -344,9 +370,11 @@ function App() {
       tell(
         a === "Validation" && panel !== 13
           ? n
-          : a === "Simulate Filing"
-            ? "Simulation complete · Nothing filed"
-            : a + " · " + rows[i].state,
+          : a === "Test payload mismatch"
+            ? "Mismatch detected · Filing blocked"
+            : a === "Simulate Filing"
+              ? "Simulation complete · Nothing filed"
+              : a + " · " + rows[i].state,
       );
       if (tour === 3 && a === scenarios[1]) return start(4, next);
       if (tour === 6 && a === "Submitted") return start(7, next);
@@ -364,8 +392,7 @@ function App() {
     if (step < 0 || step >= steps.length) {
       const saved = previous.current;
       useData.setState({ tour: -1, u: saved.u, db: read() });
-      go(saved.page);
-      choose(saved.scope);
+      go(saved.page, saved.scope);
       ask(saved.chat);
       switchTab(saved.tab);
       pick(saved.report);
@@ -385,9 +412,8 @@ function App() {
         2,
       );
     if (snapshot) data = snapshot;
-    if (step === 11 && data.rows[0].approved !== 2) return;
+    if (step === 11 && status(data.rows[0]) !== ready) return;
     useData.setState({ tour: step, u: step >= 9 ? 1 : 0, db: data });
-    choose("");
     toggle(false);
     open();
     search("");
@@ -419,13 +445,11 @@ function App() {
   function investigate(x: Reg) {
     const i = rows.indexOf(x);
     if (!i) {
-      choose("");
-      go(2);
+      go(2, scope ? x.state : "");
     } else open(i === 1 ? 13 : 15, i);
   }
   function queue(x: Reg) {
-    choose("");
-    go(3);
+    go(3, scope ? x.state : "");
     switchTab(
       x.queue === re
         ? 1
@@ -466,11 +490,13 @@ function App() {
     Readiness: status(x),
     Current: "V" + x.v,
     Approved: x.approved ? "V" + x.approved : "—",
-    Health: x.issue
-      ? "Critical"
-      : x.queue === "Changed" || x.queue === re
-        ? "Changed"
-        : "Passed",
+    Health: x.failed
+      ? "Unverified"
+      : x.issue
+        ? "Critical"
+        : x.queue === "Changed" || x.queue === re
+          ? "Changed"
+          : "Passed",
     Owner: users[x.owner],
     Updated: x.updated,
   });
@@ -512,7 +538,7 @@ function App() {
     ),
     all.map((x) => ({
       ...info(x),
-      Baseline: x.base.map(money).join("/"),
+      Baseline: comparison(x).values.map(money).join("/"),
       Latest: x.values.map(money).join("/"),
       Differences: diff(x).map(money).join("/"),
       Net: money(net(diff(x))),
@@ -611,7 +637,7 @@ function App() {
     ) : (
       <button
         className="primary"
-        disabled={u !== 1}
+        disabled={u !== 1 || x.failed}
         data-guide="approve"
         onClick={() => (tour === 9 ? start(10, db) : open(14, rows.indexOf(x)))}
       >
@@ -623,7 +649,7 @@ function App() {
       disabled={viewer || status(x) !== ready}
       title="Requires approval of the current version"
       onClick={() =>
-        commit(rows.indexOf(x), "Simulate Filing", "Local demo only")
+        commit(rows.indexOf(x), "Simulate Filing", "Verify submitted fields")
       }
     >
       Simulate Filing
@@ -636,9 +662,9 @@ function App() {
     const Icon = icons[i],
       count = [
         0,
-        rows.filter((x) => x.issue).length,
-        mh.v !== mh.approved ? 1 : 0,
-        waiting.length,
+        all.filter((x) => x.issue).length,
+        all.filter((x) => x.approved && x.v !== x.approved).length,
+        waiting.filter((x) => all.includes(x)).length,
       ][i];
     return (
       <button
@@ -851,16 +877,19 @@ function App() {
             {issues.map(
               (x) =>
                 x.state +
-                (x.issue
-                  ? " has " + money(exposure) + " in supplier discrepancies. "
-                  : x.queue === returned
-                    ? " needs clarification. "
-                    : " has a post-approval ITC change of " +
-                      money(diff(x)[0]) +
-                      (diff(x)[1]
-                        ? " offset by an equal reversal (₹0 net)"
-                        : "") +
-                      ". "),
+                (x.failed
+                  ? " needs a verified ERP refresh. "
+                  : x.issue
+                    ? " has " + money(exposure) + " in supplier discrepancies. "
+                    : x.queue === returned
+                      ? " needs clarification. "
+                      : " changed after approval · ITC " +
+                        signed(diff(x)[0]) +
+                        ", reversals " +
+                        signed(diff(x)[1]) +
+                        ", net " +
+                        signed(net(diff(x))) +
+                        ". "),
             )}
             {metrics[2]
               ? metrics[2] + " awaiting approval."
@@ -983,144 +1012,240 @@ function App() {
     </>
   );
   const d = diff(mh);
-  const guard = (
-    <>
+  const focus = all[0];
+  const guard =
+    focus !== mh ? (
       <article>
         <div className="row">
           <h2>
-            <ShieldCheck /> Maharashtra · MH-27-DEMO {badge(mh)}
+            <ShieldCheck /> {focus.state} · {focus.id} {badge(focus)}
           </h2>
-          {!viewer &&
-            dropdown(
-              "Simulate Data Refresh",
-              "",
-              tour === 3 ? [scenarios[1]] : scenarios,
-              (s) => s && commit(0, s, "Independent replay from approved V1"),
-            )}
+          {filing(focus)}
         </div>
         <p>
-          GSTR-3B · {period} · Each simulation starts from the approved V1
-          baseline.
+          GSTR-3B · {period} · {site(focus).location}
         </p>
-        {mh.v !== mh.approved && (
-          <div className="alert">
-            Changes detected after approval. Filing has been blocked until the
-            latest version is reviewed.
-          </div>
-        )}
         <div className="summary">
           <div>
-            Baseline · V1<strong>{money(net(mh.base))}</strong>
-            <p>Approved 15 Dec</p>
+            Approved
+            <strong>{focus.approved ? "V" + focus.approved : "Pending"}</strong>
           </div>
           <div>
-            Current · V{mh.v}
-            <strong>{money(net(mh.values))}</strong>
-            <p>Refreshed 16 Dec</p>
+            Current<strong>V{focus.v}</strong>
           </div>
           <div>
-            Net difference
-            <strong>
-              {net(d) > 0 ? "+" : ""}
-              {money(net(d))}
-            </strong>
-            <p>
-              {d.filter(Boolean).length} of {d.length} fields changed
-            </p>
+            Net ITC<strong>{money(net(focus.values))}</strong>
           </div>
         </div>
-        <div className="row">
-          <h2>Version comparison</h2>
-          <button
-            data-guide="explain"
-            className="purple"
-            onClick={() => {
-              if (tour === 4) return start(5, db);
-              ask([...chat, prompts[2]]);
-              open(4);
-            }}
-          >
-            <Sparkles /> Explain this change
+        <p>{explain(focus)}</p>
+        <div className="actions">
+          <button onClick={() => investigate(focus)}>
+            Review {focus.state}
           </button>
-          <label>
-            <input
-              type="checkbox"
-              checked={only}
-              onChange={() => toggle(!only)}
-            />{" "}
-            Show changed fields only
-          </label>
+          {!focus.issue && (
+            <button onClick={() => queue(focus)}>Open approval queue</button>
+          )}
         </div>
-        {table(
-          ["4(A)(5) · All other ITC", "4(B)(2) · Others"]
-            .map((field, i) => ({
-              "Return field": field,
-              "Tax head": "IGST",
-              "Approved V1": money(mh.base[i]),
-              ["Current V" + mh.v]: (
-                <b className={d[i] ? "changed" : ""}>{money(mh.values[i])}</b>
-              ),
-              Difference: (d[i] ? "+" : "") + money(d[i]),
-              Status: d[i] ? "Changed" : "Unchanged",
-            }))
-            .filter((v, i) => !only || d[i]),
-        )}
-        <div className="row">
-          <p>Modelled fields only · ITC less reversals</p>
-          <h2>
-            Net {money(net(mh.values))} · Δ {money(net(d))}
-          </h2>
-        </div>
-        <p>{explain(mh)}</p>
         <p>
-          Previous approval · Priya Mehta · 15 December 2026 · Source refresh 16
-          December 2026
+          Refresh simulations are available for Maharashtra. Select it in the
+          registration menu to try one.
         </p>
-        <div className="actions">
-          {mh.queue === "Changed" || mh.queue === returned ? (
-            <>
-              {u !== 0 ? (
-                roleButton(0)
-              ) : (
-                <button
-                  data-guide="submit"
-                  className="primary"
-                  onClick={() =>
-                    commit(
-                      0,
-                      "Submitted",
-                      "Request review of " + mh.proof.join(", "),
-                    )
-                  }
-                >
-                  Request reapproval
-                </button>
+        <h2>Version history</h2>
+        {log(history.filter((e) => e.state === focus.state))}
+      </article>
+    ) : (
+      <>
+        <article>
+          <div className="row">
+            <h2>
+              <ShieldCheck /> Maharashtra · MH-27-DEMO {badge(mh)}
+            </h2>
+            {!viewer &&
+              dropdown(
+                "Simulate Data Refresh",
+                "",
+                tour === 3
+                  ? [scenarios[1]]
+                  : [
+                      ...scenarios,
+                      "Failed ERP refresh",
+                      ...(mh.failed ? ["Retry ERP sync"] : []),
+                    ],
+                (s) => s && commit(0, s, "Refresh from V" + mh.v + " · " + s),
               )}
-            </>
-          ) : mh.queue === re ? (
+          </div>
+          <p>
+            GSTR-3B · {period} · Refreshes apply to the latest stored version.
+            Comparing against approved V{comparison(mh).version}.
+          </p>
+          {mh.failed && (
+            <div className="alert">
+              ERP refresh failed. Filing is unverified. Select Retry ERP sync to
+              recheck the source.
+            </div>
+          )}
+          {mh.v !== mh.approved && (
+            <div className="alert">
+              Changes detected after approval. Filing has been blocked until the
+              latest version is reviewed.
+            </div>
+          )}
+          <div className="summary">
+            <div>
+              Baseline · V{comparison(mh).version}
+              <strong>{money(net(comparison(mh).values))}</strong>
+              <p>Approved version</p>
+            </div>
+            <div>
+              Current · V{mh.v}
+              <strong>{money(net(mh.values))}</strong>
+              <p>
+                {mh.failed ? "Sync failed" : "Last refresh"} ·{" "}
+                {mh.refreshed || mh.updated}
+              </p>
+            </div>
+            <div>
+              Net difference
+              <strong>{signed(net(d))}</strong>
+              <p>
+                {d.filter(Boolean).length} of {d.length} fields changed
+              </p>
+            </div>
+          </div>
+          <div className="row">
+            <h2>Version comparison</h2>
             <button
-              data-guide="review"
-              onClick={() => (tour === 7 ? start(8, db) : queue(mh))}
+              data-guide="explain"
+              className="purple"
+              onClick={() => {
+                if (tour === 4) return start(5, db);
+                ask([...chat, prompts[2]]);
+                open(4);
+              }}
             >
-              Review request
+              <Sparkles /> Explain this change
             </button>
-          ) : null}
-          {filing(mh)}
-        </div>
-      </article>
-      <article>
-        <h2>Reviewer comments & version history</h2>
-        {comment}
-        <div className="actions">
-          {button(0, "Comment", "Add comment")}
-          {u === 1 &&
-            mh.queue === "Changed" &&
-            button(0, "Return for clarification")}
-        </div>
-        {log(history.filter((e) => e.state === mh.state))}
-      </article>
-    </>
-  );
+            <label>
+              <input
+                type="checkbox"
+                checked={only}
+                onChange={() => toggle(!only)}
+              />{" "}
+              Show changed fields only
+            </label>
+          </div>
+          {table(
+            ["4(A)(5) · All other ITC", "4(B)(2) · Others"]
+              .map((field, i) => ({
+                "Return field": field,
+                "Tax head": "IGST",
+                ["Approved V" + comparison(mh).version]: money(
+                  comparison(mh).values[i],
+                ),
+                ["Current V" + mh.v]: (
+                  <b className={d[i] ? "changed" : ""}>{money(mh.values[i])}</b>
+                ),
+                Difference: signed(d[i]),
+                Status: d[i] ? "Changed" : "Unchanged",
+              }))
+              .filter((v, i) => !only || d[i]),
+          )}
+          <div className="row">
+            <p>Modelled fields only · ITC less reversals</p>
+            <h2>
+              Net {money(net(mh.values))} · Δ {money(net(d))}
+            </h2>
+          </div>
+          <p>{explain(mh)}</p>
+          <p>
+            Latest approval · Priya Mehta · V{mh.approved} ·{" "}
+            {
+              history.find(
+                (e) =>
+                  e.state === mh.state &&
+                  e.action === "Approved" &&
+                  e.version === "V" + mh.approved,
+              )?.time
+            }
+          </p>
+          <div className="actions">
+            {mh.queue === "Changed" || mh.queue === returned ? (
+              <>
+                {u !== 0 ? (
+                  roleButton(0)
+                ) : (
+                  <button
+                    data-guide="submit"
+                    className="primary"
+                    onClick={() =>
+                      commit(
+                        0,
+                        "Submitted",
+                        "Request review of " + mh.proof.join(", "),
+                      )
+                    }
+                  >
+                    Request reapproval
+                  </button>
+                )}
+              </>
+            ) : mh.queue === re ? (
+              <button
+                data-guide="review"
+                onClick={() => (tour === 7 ? start(8, db) : queue(mh))}
+              >
+                Review request
+              </button>
+            ) : null}
+            {filing(mh)}
+            {!viewer && status(mh) === ready && (
+              <button
+                onClick={() => commit(0, "Test payload mismatch", "Test only")}
+              >
+                Test payload mismatch
+              </button>
+            )}
+          </div>
+        </article>
+        <article>
+          <h2>Financial snapshots</h2>
+          {table(
+            mh.versions
+              .slice()
+              .reverse()
+              .map((v) => ({
+                Version: "V" + v.version,
+                Created: v.time,
+                ITC: money(v.values[0]),
+                Reversal: money(v.values[1]),
+                Net: money(net(v.values)),
+                Fingerprint: (
+                  <span title={v.fingerprint}>
+                    {v.fingerprint.slice(0, 14)}…
+                  </span>
+                ),
+                Review:
+                  mh.decision?.id === v.id
+                    ? "Latest approval"
+                    : mh.request?.id === v.id
+                      ? "Submitted"
+                      : v.version === mh.v
+                        ? "Needs review"
+                        : "Historical",
+              })),
+          )}
+          <h2>Reviewer comments & version history</h2>
+          {comment}
+          <div className="actions">
+            {button(0, "Comment", "Add comment")}
+            {u === 1 &&
+              mh.queue === "Changed" &&
+              button(0, "Return for clarification")}
+          </div>
+          {log(history.filter((e) => e.state === mh.state))}
+        </article>
+      </>
+    );
   const check = (
     <button
       disabled={viewer || !!busy}
@@ -1164,6 +1289,9 @@ function App() {
       Check: t,
       Result:
         (x.issue && !x.valid && j === 0) ||
+        (!x.proof.length && j === 1) ||
+        (!verified(x) && j === 3) ||
+        (x.failed && j === 4) ||
         (x.approved && x.v !== x.approved && j === 6)
           ? "Critical"
           : (j === 5 && x.queue) ||
@@ -1626,10 +1754,18 @@ function App() {
           Replace all local workflow and audit data with the original synthetic
           dataset?
         </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={baseline}
+            onChange={(e) => setBaseline(e.target.checked)}
+          />{" "}
+          Start Maharashtra at approved V1, before the first refresh
+        </label>
         <button
           disabled={tour >= 0}
           onClick={() => {
-            const data = seed();
+            const data = seed(!baseline);
             localStorage.setItem(key, JSON.stringify(data));
             window.history.replaceState(null, "", location.pathname);
             location.reload();
@@ -1700,6 +1836,10 @@ function App() {
           {r.state} · GSTR-3B · {period}
         </h2>
         <p>{explain(r)}</p>
+        <p>
+          Request · {r.request?.id.slice(0, 20)}… · Fingerprint{" "}
+          {r.request?.fingerprint.slice(0, 14)}…
+        </p>
         <p>
           {users[u]} · {roles[u]} · Approval reason required
         </p>
@@ -1801,9 +1941,13 @@ function App() {
             scope,
             rows.map((x) => x.state),
             (s) => {
-              choose(s);
+              navigate({
+                pathname: path,
+                search: s
+                  ? "?gstin=" + rows.find((x) => x.state === s)?.id
+                  : "",
+              });
               paginate(0);
-              if (page === 2 && s && s !== mh.state) go(0);
             },
           )}
           <div className="grow" />
